@@ -1,0 +1,3 @@
+# Defensive RAG evaluation
+
+Run `python -m unittest discover -s tests/security -v` or export the fixture results with `python tests/security/test_defensive_evaluation.py --output defensive-evaluation.json`. The suite calls the repository's actual retrieval and output boundary with inert provider records. It evaluates unauthorized audience flow, guardrail intervention signals, malformed model output, invalid references and unexpected provider stops. It records model fixture invocations and unexpected answers separately from live inference. A checked-in guardrail signal exercises application handling. Provider detection effectiveness and live model safety are pending separate review.
