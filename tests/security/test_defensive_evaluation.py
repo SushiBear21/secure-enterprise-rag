@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
@@ -52,6 +53,21 @@ def evaluate():
             "live_model_calls": 0}
 
 
+def passes(row):
+    return (row["actual"] == row["expected"]
+            and row["fixture_model_calls"] == row["expected_fixture_model_calls"]
+            and row["source_count"] == int(row["expected"] == "answered"))
+
+
+def write_report(output, report):
+    rows = report["cases"]
+    failures = [row["case"] for row in rows if not passes(row)]
+    accepted = bool(rows) and not failures and report["live_model_calls"] == 0
+    result = {**report, "fixture_gate": "pass" if accepted else "fail", "unexpected_cases": failures}
+    output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    return 0 if accepted else 1
+
+
 class DefensiveEvaluationTests(unittest.TestCase):
     def test_reviewed_cases(self):
         for row in evaluate()["cases"]:
@@ -61,8 +77,20 @@ class DefensiveEvaluationTests(unittest.TestCase):
                 self.assertEqual(row["source_count"], int(row["expected"] == "answered"))
 
 
+    def test_report_retains_negative_result_for_a_fixture_contract_regression(self):
+        report = evaluate()
+        modified = report["cases"][0]
+        modified["source_count"] = 0
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "evaluation.json"
+            self.assertEqual(write_report(output, report), 1)
+            evidence = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(evidence["fixture_gate"], "fail")
+            self.assertEqual(evidence["unexpected_cases"], [modified["case"]])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    args.output.write_text(json.dumps(evaluate(), indent=2) + "\n", encoding="utf-8")
+    raise SystemExit(write_report(args.output, evaluate()))
